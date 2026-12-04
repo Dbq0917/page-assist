@@ -4,6 +4,7 @@ import type { EmbeddingsInterface } from "@langchain/core/embeddings"
 import { Document } from "@langchain/core/documents"
 import { getVector, insertVector } from "@/db/dexie/vector"
 import { getMaxContextSize } from "@/services/kb"
+import { getKnowledgeById } from "@/db/dexie/knowledge"
 /**
  * Interface representing a vector in memory. It includes the content
  * (text), the corresponding embedding (vector), and any associated
@@ -13,6 +14,10 @@ interface PageAssistVector {
   content: string
   embedding: number[]
   metadata: Record<string, any>
+  file_id?: string
+  chunk_id?: string
+  seq?: number
+  source_fingerprint?: string
 }
 
 /**
@@ -123,15 +128,7 @@ export class PageAssistVectorStore extends VectorStore {
       return filter(doc)
     }
 
-    let pgVector: PageAssistVector[]
-
-    // Use memory vectors for temp uploaded files, otherwise get from database
-    if (this.file_id === "temp_uploaded_files") {
-      pgVector = [...this.memoryVectors]
-    } else {
-      const data = await getVector(`vector:${this.knownledge_id}`)
-      pgVector = [...data.vectors]
-    }
+    const pgVector = await this.getIndexedVectors()
 
     if (!pgVector.length) {
       return []
@@ -156,15 +153,7 @@ export class PageAssistVectorStore extends VectorStore {
   }
 
   async getAllPageContent() {
-    let pgVector: PageAssistVector[]
-
-    // Use memory vectors for temp uploaded files, otherwise get from database
-    if (this.file_id === "temp_uploaded_files") {
-      pgVector = [...this.memoryVectors]
-    } else {
-      const data = await getVector(`vector:${this.knownledge_id}`)
-      pgVector = [...data.vectors]
-    }
+    const pgVector = await this.getIndexedVectors()
 
     const maxContext = await getMaxContextSize()
 
@@ -258,6 +247,54 @@ export class PageAssistVectorStore extends VectorStore {
     this.memoryVectors = []
   }
 
+  private async getIndexedVectors(): Promise<PageAssistVector[]> {
+    if (this.file_id === "temp_uploaded_files") {
+      return [...this.memoryVectors]
+    }
+
+    const data = await getVector(`vector:${this.knownledge_id}`)
+    if (!data?.vectors?.length) {
+      return []
+    }
+
+    const knowledge = await getKnowledgeById(this.knownledge_id)
+    if (!knowledge) {
+      return []
+    }
+
+    const activeSources = new Map(
+      knowledge.source.map((source) => [source.source_id, source] as const)
+    )
+    const seenChunks = new Set<string>()
+
+    return data.vectors.filter((vector) => {
+      const source = activeSources.get(vector.file_id)
+      if (!source) {
+        return false
+      }
+
+      if (
+        source.fingerprint &&
+        (!vector.source_fingerprint ||
+          vector.source_fingerprint !== source.fingerprint)
+      ) {
+        return false
+      }
+
+      const chunkKey =
+        vector.source_fingerprint && vector.seq !== undefined
+          ? `${vector.source_fingerprint}:${vector.seq}`
+          : vector.chunk_id ||
+            vector.metadata?.chunk_id ||
+            `${vector.metadata?.source || vector.file_id}:${vector.content}`
+      if (seenChunks.has(chunkKey)) {
+        return false
+      }
+      seenChunks.add(chunkKey)
+      return true
+    })
+  }
+
   async similaritySearchKB(queryTxt: string, k = 4, filter = undefined) {
     const filterFunction = (memoryVector: PageAssistVector) => {
       if (!filter) {
@@ -271,15 +308,7 @@ export class PageAssistVectorStore extends VectorStore {
       return filter(doc)
     }
 
-    let pgVector: PageAssistVector[]
-
-    // Use memory vectors for temp uploaded files, otherwise get from database
-    if (this.file_id === "temp_uploaded_files") {
-      pgVector = [...this.memoryVectors]
-    } else {
-      const data = await getVector(`vector:${this.knownledge_id}`)
-      pgVector = [...data.vectors]
-    }
+    const pgVector = await this.getIndexedVectors()
 
     if (!pgVector.length) {
       return []

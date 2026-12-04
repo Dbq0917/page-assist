@@ -16,7 +16,9 @@ import {
   ProviderState,
   Memory,
   ProjectFolder,
-  McpServerConfig
+  McpServerConfig,
+  KnowledgeImportJob,
+  KnowledgeChunk
 } from "./types"
 
 export class PageAssistDexieDB extends Dexie {
@@ -31,6 +33,8 @@ export class PageAssistDexieDB extends Dexie {
   knowledge!: Table<Knowledge>
   documents!: Table<Document>
   vectors!: Table<VectorData>
+  knowledgeImports!: Table<KnowledgeImportJob>
+  knowledgeChunks!: Table<KnowledgeChunk>
 
   // Openai config
   openaiConfigs!: Table<OpenAIModelConfig>
@@ -161,6 +165,36 @@ export class PageAssistDexieDB extends Dexie {
         "id, db_type, title, status, embedding_model, systemPrompt, followupPrompt, createdAt",
       documents: "id, db_type, title, status, embedding_model, createdAt",
       vectors: "id, vectors",
+      openaiConfigs:
+        "id, name, baseUrl, apiKey, createdAt, provider, db_type, headers",
+      customModels:
+        "id, model_id, name, model_name, model_image, provider_id, lookup, model_type, db_type",
+      modelNickname: "id, model_id, model_name, model_avatar",
+      modelState: "id, model_id, is_enabled",
+      providerState: "id, provider_id, is_enabled",
+      memories: "id, content, createdAt, updatedAt",
+      projectFolders: "id, title, color, createdAt",
+      mcpServers:
+        "id, name, url, enabled, transport, updatedAt, createdAt, toolsLastSyncedAt"
+    })
+
+    this.version(6).stores({
+      chatHistories:
+        "id, title, is_rag, message_source, is_pinned, createdAt, doc_id, last_used_prompt, model_id, folder_id",
+      messages:
+        "id, history_id, name, role, content, createdAt, messageType, modelName, messageKind, toolCallId, toolName, toolServerName",
+      prompts: "id, title, content, is_system, createdBy, createdAt",
+      webshares: "id, title, url, api_url, share_id, createdAt",
+      sessionFiles: "sessionId, retrievalEnabled, createdAt",
+      userSettings: "id, user_id",
+      knowledge:
+        "id, db_type, title, status, embedding_model, systemPrompt, followupPrompt, createdAt",
+      documents: "id, db_type, title, status, embedding_model, createdAt",
+      vectors: "id, vectors",
+      knowledgeImports:
+        "id, knowledge_id, source_id, status, owner_id, owner_heartbeat, updated_at",
+      knowledgeChunks:
+        "id, knowledge_id, source_id, seq, status, batch_id, updated_at",
       openaiConfigs:
         "id, name, baseUrl, apiKey, createdAt, provider, db_type, headers",
       customModels:

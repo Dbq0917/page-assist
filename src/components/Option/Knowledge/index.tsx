@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { AddKnowledge } from "./AddKnowledge"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -14,6 +14,7 @@ import { removeModelSuffix } from "@/db/dexie/models"
 import { UpdateKnowledge } from "./UpdateKnowledge"
 import { EditKnowledgeSettings } from "./EditKnowledgeSettings"
 import { isFireFoxPrivateMode } from "@/utils/is-private-mode"
+import { resumeKnowledgeImports } from "@/queue"
 
 export const KnowledgeSettings = () => {
   const { t } = useTranslation(["knowledge", "common"])
@@ -24,6 +25,19 @@ export const KnowledgeSettings = () => {
   const [updateKnowledgeId, setUpdateKnowledgeId] = useState("")
   const [openEditSettings, setOpenEditSettings] = useState(false)
   const [editSettingsKnowledgeId, setEditSettingsKnowledgeId] = useState("")
+
+  useEffect(() => {
+    const resume = () => {
+      void resumeKnowledgeImports().catch((error) => {
+        console.error("Failed to resume knowledge imports", error)
+      })
+    }
+    resume()
+    window.addEventListener("focus", resume)
+    return () => {
+      window.removeEventListener("focus", resume)
+    }
+  }, [])
 
   const { data, status } = useQuery({
     queryKey: ["fetchAllKnowledge"],
@@ -113,7 +127,7 @@ export const KnowledgeSettings = () => {
                 key: "action",
                 render: (text: string, record: any) => (
                   <div className="flex gap-4">
-                    <Tooltip title={t("editSettings.tooltip", )}>
+                    <Tooltip title={t("editSettings.tooltip")}>
                       <button
                         disabled={isDeleting}
                         onClick={() => {

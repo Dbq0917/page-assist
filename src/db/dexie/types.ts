@@ -1,5 +1,10 @@
 import { ChatDocuments } from "@/models/ChatTypes"
-import { ChatMessageKind, McpHeader, McpServer, McpToolCall } from "@/libs/mcp/types"
+import {
+  ChatMessageKind,
+  McpHeader,
+  McpServer,
+  McpToolCall
+} from "@/libs/mcp/types"
 
 export type LastUsedModelType = { prompt_id?: string; prompt_content?: string }
 
@@ -97,6 +102,7 @@ export type Source = {
   type: string
   filename?: string
   content: string
+  fingerprint?: string
 }
 
 export type Knowledge = {
@@ -117,11 +123,54 @@ export interface PageAssistVector {
   content: string
   embedding: number[]
   metadata: Record<string, any>
+  chunk_id?: string
+  seq?: number
+  source_fingerprint?: string
 }
 
 export type VectorData = {
   id: string
   vectors: PageAssistVector[]
+}
+
+export type KnowledgeImportStatus =
+  | "pending"
+  | "processing"
+  | "completed"
+  | "failed"
+
+export type KnowledgeImportJob = {
+  id: string
+  knowledge_id: string
+  source_id: string
+  fingerprint: string
+  embedding_model: string
+  batch_id: string
+  owner_id: string | null
+  owner_heartbeat: number
+  status: KnowledgeImportStatus
+  total_chunks: number
+  completed_chunks: number
+  failed_chunks: number
+  error?: string
+  created_at: number
+  updated_at: number
+}
+
+export type KnowledgeChunkStatus = "pending" | "written" | "failed"
+
+export type KnowledgeChunk = {
+  id: string
+  knowledge_id: string
+  source_id: string
+  seq: number
+  fingerprint: string
+  content_hash: string
+  batch_id: string
+  status: KnowledgeChunkStatus
+  attempts: number
+  error?: string
+  updated_at: number
 }
 
 // Types for Document

@@ -5,6 +5,7 @@ export type Source = {
   type: string
   filename?: string
   content: string
+  fingerprint?: string
   // Optional metadata to indicate how this source was added (e.g., 'text_input' or 'file_upload')
   sourceType?: string
 }

@@ -5,6 +5,9 @@ interface PageAssistVector {
   content: string
   embedding: number[]
   metadata: Record<string, any>
+  chunk_id?: string
+  seq?: number
+  source_fingerprint?: string
 }
 
 export type VectorData = {

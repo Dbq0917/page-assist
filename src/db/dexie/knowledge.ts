@@ -1,12 +1,28 @@
 import { db } from "./schema"
 import { Knowledge, Source } from "./types"
-import { deleteVector, deleteVectorByFileId } from "./vector"
+import {
+  removeKnowledgeSource,
+  removeKnowledgeWithLedger,
+  upsertKnowledgeSources
+} from "./knowledge-ledger"
+import { createSourceFingerprint } from "@/utils/source-fingerprint"
 
 export const generateID = () => {
   return "pa_knowledge_xxxx-xxxx-xxx-xxxx".replace(/[x]/g, () => {
     const r = Math.floor(Math.random() * 16)
     return r.toString(16)
   })
+}
+
+const withSourceFingerprints = async (source: Source[]): Promise<Source[]> => {
+  return Promise.all(
+    source.map(async (item) => ({
+      ...item,
+      fingerprint:
+        item.fingerprint ||
+        (item.content ? await createSourceFingerprint(item.content) : undefined)
+    }))
+  )
 }
 
 export class PageAssistKnowledge {
@@ -54,12 +70,16 @@ export class PageAssistKnowledge {
     }
 
     for (const knowledge of data) {
+      const preparedKnowledge = {
+        ...knowledge,
+        source: await withSourceFingerprints(knowledge.source)
+      }
       const existingKnowledge = await this.getById(knowledge.id)
 
       if (existingKnowledge && !replaceExisting) {
         if (mergeData) {
           const mergedSources = [...existingKnowledge.source]
-          for (const newSource of knowledge.source) {
+          for (const newSource of preparedKnowledge.source) {
             if (
               !mergedSources.find((s) => s.source_id === newSource.source_id)
             ) {
@@ -74,7 +94,7 @@ export class PageAssistKnowledge {
         continue
       }
 
-      await this.create(knowledge)
+      await this.create(preparedKnowledge)
     }
   }
 }
@@ -94,13 +114,17 @@ export const importKnowledgeV2 = async (
     }
 
     for (const knowledge of data) {
+      const preparedKnowledge = {
+        ...knowledge,
+        source: await withSourceFingerprints(knowledge.source)
+      }
       const existingKnowledge = await knowledgeDb.getById(knowledge.id)
 
       if (existingKnowledge && !replaceExisting) {
         if (mergeData) {
           // Merge sources arrays, avoiding duplicates
           const mergedSources = [...existingKnowledge.source]
-          for (const newSource of knowledge.source) {
+          for (const newSource of preparedKnowledge.source) {
             if (
               !mergedSources.find((s) => s.source_id === newSource.source_id)
             ) {
@@ -115,7 +139,7 @@ export const importKnowledgeV2 = async (
         continue
       }
 
-      await knowledgeDb.create(knowledge)
+      await knowledgeDb.create(preparedKnowledge)
     }
   } catch (e) {
     console.warn(e)
@@ -133,11 +157,12 @@ export const createKnowledge = async ({
 }) => {
   const db = new PageAssistKnowledge()
   const id = generateID()
+  const sourceWithFingerprints = await withSourceFingerprints(source)
   const knowledge: Knowledge = {
     id,
     title,
     db_type: "knowledge",
-    source,
+    source: sourceWithFingerprints,
     status: "pending",
     knownledge: {},
     embedding_model,
@@ -170,14 +195,11 @@ export const updateKnowledgeStatus = async (id: string, status: string) => {
 }
 
 export const addNewSources = async (id: string, source: Source[]) => {
-  await updateKnowledgeStatus(id, "processing")
   const db = new PageAssistKnowledge()
   const knowledge = await db.getById(id)
   if (knowledge) {
-    await db.update({
-      ...knowledge,
-      source: [...knowledge.source, ...source]
-    })
+    const preparedSources = await withSourceFingerprints(source)
+    await upsertKnowledgeSources(id, preparedSources)
   }
 }
 
@@ -214,15 +236,11 @@ export const getAllKnowledge = async (status?: string) => {
 }
 
 export const deleteKnowledge = async (id: string) => {
-  const db = new PageAssistKnowledge()
-  await db.delete(id)
-  await deleteVector(`vector:${id}`)
+  await removeKnowledgeWithLedger(id)
 }
 
 export const deleteSource = async (id: string, source_id: string) => {
-  const db = new PageAssistKnowledge()
-  await db.deleteSource(id, source_id)
-  await deleteVectorByFileId(`vector:${id}`, source_id)
+  await removeKnowledgeSource(id, source_id)
 }
 
 export const exportKnowledge = async () => {
@@ -234,7 +252,10 @@ export const exportKnowledge = async () => {
 export const importKnowledge = async (data: Knowledge[]) => {
   const db = new PageAssistKnowledge()
   for (const d of data) {
-    await db.create(d)
+    await db.create({
+      ...d,
+      source: await withSourceFingerprints(d.source)
+    })
   }
 }
 
@@ -256,7 +277,7 @@ export const updateKnowledgebase = async ({
       ...knowledgeBase,
       title,
       systemPrompt,
-      followupPrompt,
+      followupPrompt
     })
   }
 }
